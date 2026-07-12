@@ -19,7 +19,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![daemon::get_local_token])
+        .invoke_handler(tauri::generate_handler![
+            daemon::get_local_token,
+            daemon::pick_folder
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             match DaemonHandle::ensure(&handle) {

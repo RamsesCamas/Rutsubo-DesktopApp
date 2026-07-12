@@ -133,6 +133,20 @@ pub fn daemon_data_dir() -> Option<PathBuf> {
     }
 }
 
+/// Comando Tauri: abre el diálogo NATIVO de selección de carpeta del sistema
+/// y devuelve la ruta absoluta elegida (o cadena vacía si se cancela). Evita
+/// que el usuario escriba rutas absolutas a mano.
+#[tauri::command]
+pub async fn pick_folder(app: tauri::AppHandle) -> String {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// Comando Tauri: entrega a la SPA el token local del daemon
 /// (`<data_dir>/token`). Solo por el canal IPC, en memoria; nunca query
 /// string ni archivo del frontend.
