@@ -1,0 +1,10 @@
+node_modules/
+dist/
+!dist/.gitkeep
+src-tauri/target/
+src-tauri/binaries/*
+# CORE_REV sí se versiona: registra el commit del core usado en el build
+# (reproducibilidad, criterio de aceptación). El binario del sidecar no.
+!src-tauri/binaries/CORE_REV
+src-tauri/gen/
+.env

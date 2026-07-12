@@ -1,0 +1,14 @@
+{
+  "name": "rutsubo-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Shell de escritorio de Rutsubo (Tauri 2): sidecar del daemon + SPA del repo hermano",
+  "contractVersion": 2,
+  "scripts": {
+    "tauri": "tauri",
+    "check:contract": "node scripts/check-contract.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
