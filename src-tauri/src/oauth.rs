@@ -224,7 +224,17 @@ pub async fn google_login(
         .await
         .map_err(|e| format!("intercambio de código falló: {e}"))?;
     if !token_resp.status().is_success() {
-        return Err(format!("Google rechazó el código ({})", token_resp.status()));
+        // Google detalla el motivo en el cuerpo (error/error_description);
+        // p. ej. "client_secret is missing" ⇒ la app se abrió sin el .bat que
+        // configura el entorno.
+        let status = token_resp.status();
+        let body = token_resp.text().await.unwrap_or_default();
+        let hint = if body.contains("client_secret is missing") {
+            " — abre la app con Rutsubo-con-relay.bat (configura GOOGLE_CLIENT_SECRET)"
+        } else {
+            ""
+        };
+        return Err(format!("Google rechazó el código ({status}): {body}{hint}"));
     }
     let tokens: serde_json::Value = token_resp.json().await.map_err(|e| e.to_string())?;
     let id_token = tokens["id_token"]
