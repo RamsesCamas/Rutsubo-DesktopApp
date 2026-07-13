@@ -29,6 +29,11 @@ const GOOGLE_AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// Espera máxima a que el usuario complete el consentimiento en el navegador.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+/// Puerto FIJO del loopback: un client de Google tipo "Web application" exige
+/// que la redirect URI registrada coincida EXACTA (incluido el puerto), así
+/// que no puede ser aleatorio. Registrar `http://127.0.0.1:53682` en Google
+/// Cloud (con un client "Desktop app" el puerto podría ser cualquiera).
+const LOOPBACK_PORT: u16 = 53682;
 
 /// Base del relay: parámetro del frontend o `RUTSUBO_RELAY_URL` (dev por
 /// defecto). Debe coincidir con la del sidecar (ver `daemon::relay_base`).
@@ -159,22 +164,24 @@ pub async fn google_login(
     relay_http: Option<String>,
 ) -> Result<String, String> {
     use tauri_plugin_opener::OpenerExt as _;
+    // Client ID: del frontend (VITE_GOOGLE_CLIENT_ID) o del entorno.
+    let google_client_id = if google_client_id.is_empty() {
+        std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default()
+    } else {
+        google_client_id
+    };
     if google_client_id.is_empty() {
-        return Err("falta el client ID de Google".into());
+        return Err("falta el client ID de Google (VITE_GOOGLE_CLIENT_ID o GOOGLE_CLIENT_ID)".into());
     }
     let relay = relay_base(relay_http);
     let (verifier, challenge) = pkce();
     let state = rand_b64url(16);
 
-    // Servidor loopback efímero para capturar el redirect con el `code`.
-    let server = tiny_http::Server::http("127.0.0.1:0")
-        .map_err(|e| format!("no se pudo abrir el loopback: {e}"))?;
-    let port = server
-        .server_addr()
-        .to_ip()
-        .ok_or("dirección de loopback inesperada")?
-        .port();
-    let redirect_uri = format!("http://127.0.0.1:{port}");
+    // Loopback en puerto fijo (ver LOOPBACK_PORT) para capturar el redirect.
+    let server = tiny_http::Server::http(format!("127.0.0.1:{LOOPBACK_PORT}")).map_err(|e| {
+        format!("no se pudo abrir el loopback en el puerto {LOOPBACK_PORT} (¿ocupado?): {e}")
+    })?;
+    let redirect_uri = format!("http://127.0.0.1:{LOOPBACK_PORT}");
 
     let auth_url = format!(
         "{GOOGLE_AUTH}?response_type=code&client_id={cid}&redirect_uri={redir}\
@@ -195,17 +202,24 @@ pub async fn google_login(
         .await
         .map_err(|e| e.to_string())??;
 
-    // code → id_token (app instalada: PKCE, sin client_secret).
+    // code → id_token. Con un client "Desktop app" basta PKCE; con uno "Web
+    // application" Google exige además el client_secret (por entorno; para
+    // apps instaladas Google mismo lo trata como no-confidencial).
+    let client_secret = std::env::var("GOOGLE_CLIENT_SECRET").unwrap_or_default();
+    let mut form: Vec<(&str, &str)> = vec![
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("client_id", google_client_id.as_str()),
+        ("redirect_uri", redirect_uri.as_str()),
+        ("code_verifier", verifier.as_str()),
+    ];
+    if !client_secret.is_empty() {
+        form.push(("client_secret", client_secret.as_str()));
+    }
     let http = reqwest::Client::new();
     let token_resp = http
         .post(GOOGLE_TOKEN)
-        .form(&[
-            ("grant_type", "authorization_code"),
-            ("code", code.as_str()),
-            ("client_id", google_client_id.as_str()),
-            ("redirect_uri", redirect_uri.as_str()),
-            ("code_verifier", verifier.as_str()),
-        ])
+        .form(&form)
         .send()
         .await
         .map_err(|e| format!("intercambio de código falló: {e}"))?;
