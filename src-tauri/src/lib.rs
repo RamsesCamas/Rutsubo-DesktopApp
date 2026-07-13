@@ -4,6 +4,7 @@
 //! termina sin dejar huérfanos.
 
 mod daemon;
+mod oauth;
 mod tray;
 
 use daemon::DaemonHandle;
@@ -19,9 +20,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        // Opener: abrir el navegador del SISTEMA para el OAuth de Google
+        // (nunca un WebView embebido).
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             daemon::get_local_token,
-            daemon::pick_folder
+            daemon::pick_folder,
+            oauth::google_login,
+            oauth::dev_login,
+            oauth::get_relay_token
         ])
         .setup(|app| {
             let handle = app.handle().clone();

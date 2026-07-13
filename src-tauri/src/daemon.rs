@@ -34,10 +34,18 @@ impl DaemonHandle {
             return Ok(DaemonHandle::Adopted);
         }
 
-        let (mut rx, child) = app
+        let mut command = app
             .shell()
             .sidecar("daemon")
-            .map_err(|e| format!("no se pudo preparar el sidecar: {e}"))?
+            .map_err(|e| format!("no se pudo preparar el sidecar: {e}"))?;
+        // Si hay relay configurado (feature C-2), pasárselo al daemon para que
+        // pueda parearse y conectar; sin él, corre puramente local.
+        if let Ok(relay) = std::env::var("RUTSUBO_RELAY_URL") {
+            if !relay.is_empty() {
+                command = command.env("RUTSUBO_RELAY_URL", relay);
+            }
+        }
+        let (mut rx, child) = command
             .spawn()
             .map_err(|e| format!("no se pudo lanzar el daemon: {e}"))?;
 
